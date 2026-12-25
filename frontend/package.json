@@ -1,0 +1,1 @@
+{"private":true,"type":"module","scripts":{"build":"vite build"},"dependencies":{"@tiptap/react":"^3","@tiptap/starter-kit":"^3","@types/react":"^19","@types/react-dom":"^19","lucide-react":"^0.545.0","react":"^19","react-dom":"^19","typescript":"^5","vite":"^7"}}

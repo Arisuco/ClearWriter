@@ -1,0 +1,14 @@
+data/
+node_modules/
+dist/
+.venv/
+__pycache__/
+*.log
+client_secret*.json
+.env
+.env.*
+*.db
+*.db-shm
+*.db-wal
+*.sqlite*
+*.bin

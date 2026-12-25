@@ -1,0 +1,8 @@
+fastapi>=0.115,<1
+uvicorn
+SQLAlchemy>=2,<3
+python-docx
+alembic
+argon2-cffi
+google-auth-oauthlib>=1.2,<2
+pywin32
