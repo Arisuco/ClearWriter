@@ -1,5 +1,7 @@
 # ClearWriter
 
+本项目采用 [MIT 许可证](LICENSE)。
+
 单人本地小说写作工具。Windows 下安装 Python 3.13 和 Node.js 24，双击 start.cmd，打开 http://127.0.0.1:8765 。首次安装依赖需要联网。修改前端后运行 npm.cmd run build --prefix frontend 并刷新页面。
 
 点击侧栏书名进入书架。新建作品会附带第一卷和第一章。卷名右侧的加号在该卷内新建章节。点击正文上方的标题即可修改。设定页可添加人物、地点等笔记，搜索按标题匹配。
