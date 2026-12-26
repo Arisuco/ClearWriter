@@ -13,8 +13,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Column, Integer, String, Table, MetaData, select, delete, insert, update
 from sqlalchemy.exc import IntegrityError
 
-interface = IPv4Interface(os.environ["CW_INTERFACE"]) if os.getenv("CW_INTERFACE") else None
-address = f"http://{interface.ip}:8765" if interface else ""
+from .network import RADMIN, NetworkOptions, read_options, save_options
+
+interfaces = [IPv4Interface(item) for item in os.getenv("CW_INTERFACE", "").split(";") if item.strip()]
+addresses = [{"kind": "radmin" if item.ip in RADMIN else "lan", "url": f"http://{item.ip}:8765"}
+             for item in interfaces]
 hasher = PasswordHasher()
 meta = MetaData()
 users = Table("accounts", meta, Column("id", Integer, primary_key=True),
@@ -58,7 +61,7 @@ def encode(password):
     return hasher.hash(password)
 
 def profile(uid, name):
-    return {"id": uid, "name": name, "admin": uid == 1, "address": address}
+    return {"id": uid, "name": name, "admin": uid == 1}
 
 def issue(conn, response, uid, name):
     token = secrets.token_urlsafe(32)
@@ -70,13 +73,15 @@ def issue(conn, response, uid, name):
 
 def install(app: FastAPI, db):
     meta.create_all(db)
+    public_paths = {"/api/account", "/api/login", "/api/setup", "/api/register"}
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
         peer = ip_address(request.client.host)
         host = request.headers.get("host", "")
         local = peer.is_loopback and host in {"localhost:8765", "127.0.0.1:8765"}
-        if not local and not (interface and peer in interface.network and host == f"{interface.ip}:8765"):
+        remote = any(peer in item.network and host == f"{item.ip}:8765" for item in interfaces)
+        if not local and not remote:
             return Response(status_code=403)
         if request.headers.get("origin", f"http://{host}") != f"http://{host}":
             return Response(status_code=403)
@@ -89,10 +94,8 @@ def install(app: FastAPI, db):
                     .join(sessions, users.c.id == sessions.c.uid)
                     .where(sessions.c.digest == key, sessions.c.expires > time.time())).first()
             request.state.user = profile(*row) if row else None
-            if not row and path not in {"/api/account", "/api/login", "/api/setup"}:
-                return Response(status_code=401)
             expected = request.headers.get("x-writer") or request.query_params.get("writer")
-            if row and path not in {"/api/account", "/api/login", "/api/setup"} and str(row.id) != expected:
+            if path not in public_paths and (not row or str(row.id) != expected):
                 return Response(status_code=401)
         response = await call_next(request)
         if path.startswith("/api/"):
@@ -105,7 +108,23 @@ def install(app: FastAPI, db):
             return {"user": request.state.user, "local": request.state.local,
                     "setup": not conn.scalar(select(users.c.id).limit(1))}
 
-    def register(data, first=False):
+    @app.get("/api/network")
+    def network(request: Request):
+        if not request.state.user["admin"]:
+            raise HTTPException(403)
+        return {"addresses": addresses, "options": read_options(), "local": request.state.local}
+
+    @app.post("/api/network")
+    def configure(options: NetworkOptions, request: Request):
+        if not request.state.local or not request.state.user["admin"]:
+            raise HTTPException(403, "仅限本机管理员设置")
+        try:
+            save_options(options)
+        except OSError:
+            raise HTTPException(500, "无法保存网络设置，请检查 data 目录权限")
+        return options
+
+    def register(data, first=False, response=None):
         name = data.name.strip()
         if not name:
             raise HTTPException(400, "请输入账号名")
@@ -115,6 +134,10 @@ def install(app: FastAPI, db):
         try:
             with db.begin() as conn:
                 uid = conn.execute(insert(users).values(**values)).inserted_primary_key[0]
+                if not first and uid == 1:
+                    raise HTTPException(403, "请先在本机创建管理员账号")
+                if response is not None:
+                    return issue(conn, response, uid, name)
                 return profile(uid, name)
         except IntegrityError:
             raise HTTPException(409, "管理员已创建，请刷新" if first else "账号名已存在")
@@ -127,9 +150,15 @@ def install(app: FastAPI, db):
             if conn.scalar(select(users.c.id).limit(1)):
                 raise HTTPException(409, "管理员已创建，请刷新")
         throttle(request)
-        user = register(data, True)
-        with db.begin() as conn:
-            return issue(conn, response, user["id"], user["name"])
+        return register(data, first=True, response=response)
+
+    @app.post("/api/register")
+    def signup(data: Credentials, request: Request, response: Response):
+        throttle(request)
+        with db.connect() as conn:
+            if not conn.scalar(select(users.c.id).where(users.c.id == 1)):
+                raise HTTPException(403, "请先在本机创建管理员账号")
+        return register(data, response=response)
 
     @app.post("/api/users")
     def create(data: Credentials, request: Request):

@@ -9,12 +9,59 @@ import {ExportPanel} from './ExportPanel'
 import {Avatar,QuestionsProvider,Sheet,useQuestion,useDropdown} from './WriterUI'
 import {CircleUserRound,Trash2,RotateCcw,PenLine} from 'lucide-react'
 import {DrivePanel,driveReturn} from './DrivePanel'
+import {Portal} from './Portal'
+import {House} from 'lucide-react'
 
-type User={id:number,name:string,admin:boolean,address:string}
+type User={id:number,name:string,admin:boolean}
+const networkNames={lan:'局域网',radmin:'Radmin VPN'}
+type NetworkKind=keyof typeof networkNames
+type NetworkOptions=Record<NetworkKind,boolean>
+type NetworkInfo={addresses:{kind:NetworkKind,url:string}[],local:boolean,options:NetworkOptions}
+
+function NetworkPanel(){
+ const [info,setInfo]=state<NetworkInfo>(),[options,setOptions]=state<NetworkOptions>()
+ const [message,setMessage]=state(''),[pending,setPending]=state(false)
+ useEffect(()=>{
+  api('network').then(data=>{setInfo(data);setOptions(data.options)}).catch(e=>setMessage(e.message))
+ },[])
+ async function copy(url:string){
+  try{await navigator.clipboard.writeText(url);setMessage('已复制 '+url)}
+  catch{setMessage('浏览器无法自动复制，请选中地址手动复制')}
+ }
+ async function save(){
+  setPending(true)
+  try{
+   const saved=await api('network',options)
+   setInfo(old=>old&&{...old,options:saved})
+   setMessage('已保存。请重启 ClearWriter 服务使设置生效。')
+  }catch(e:any){setMessage(e.message)}finally{setPending(false)}
+ }
+ return <details className="network">
+  <summary>网络访问</summary>
+  {info&&options?<div className="networkBody">
+   {info.addresses.length===0&&<span>当前仅监听本机地址</span>}
+   {info.addresses.map(({kind,url})=><div key={url}>
+    <span>{networkNames[kind]} · 正在监听<br/><code>{url}</code></span>
+    <button onClick={()=>copy(url)} aria-label={'复制'+networkNames[kind]+'地址'}>复制</button>
+   </div>)}
+   {info.local?<><span>下次启动时启用</span>
+    {(Object.keys(networkNames) as NetworkKind[]).map(kind=><label key={kind}>
+     <input type="checkbox" checked={options[kind]} disabled={pending}
+      onChange={e=>{setOptions({...options,[kind]:e.target.checked});setMessage('')}}/>
+     {networkNames[kind]}
+    </label>)}
+    <button disabled={pending||options.lan===info.options.lan&&options.radmin===info.options.radmin}
+     onClick={save}>{pending?'保存中…':'保存网络设置'}</button>
+    <span>重启服务后生效。仅在可信网络启用，防火墙需单独配置。</span>
+   </>:<span>请在服务器本机打开 http://127.0.0.1:8765 修改设置。</span>}
+  </div>:!message&&'正在读取…'}
+  <div role="status">{message}</div>
+ </details>
+}
 let writer=''
 function Credentials({mode,done}:{mode:string,done:(u:User)=>void}){
  const [error,fail]=state(''),[pending,setPending]=state(false)
- const label=({login:'登录',setup:'创建管理员',users:'创建账号',password:'修改密码'} as Record<string,string>)[mode]
+ const label=({login:'登录',register:'注册并登录',setup:'创建管理员',users:'创建账号',password:'修改密码'} as Record<string,string>)[mode]
  return <form onSubmit={async e=>{
   e.preventDefault()
   const data=Object.fromEntries(new FormData(e.currentTarget))
@@ -55,12 +102,12 @@ function WriterArt({theme}:{theme:Theme}){
  </>
 }
 const themeKeys=Object.keys(themes) as Theme[]
-function ThemeMenu({theme,setTheme,full=false}:{theme:Theme,setTheme:(key:Theme)=>void,full?:boolean}){
+function ThemeMenu({theme,setTheme}:{theme:Theme,setTheme:(key:Theme)=>void}){
  const {shown,toggle,anchor}=useDropdown()
  return <div className="themeMenu" {...anchor}>
   <button className="themeTrigger" aria-label={'切换主题，当前为'+themes[theme]} aria-expanded={shown}
    onClick={e=>toggle(e.detail&&matchMedia('(hover:hover)').matches?true:!shown)}>
-   <Palette/>{full&&<>切换主题 · {themes[theme]}<ChevronDown/></>}
+   <Palette/>
   </button>
   {shown&&<div className="themeOptions" role="group" aria-label="切换主题">
    {themeKeys.map(key=><button key={key} aria-pressed={theme===key} onClick={()=>{
@@ -76,9 +123,10 @@ function savedTheme():Theme{
  return themeKeys.includes(key)?key:'day'
 }
 function Access(){
+ const [signup,setSignup]=state(false)
  const [info,set]=state<{user:User|null,local:boolean,setup:boolean}>(),[failed,fail]=state(false)
  useEffect(()=>{
-  const refresh=()=>{writer='';set({user:null,local:false,setup:false})}
+  const refresh=()=>{writer='';setSignup(false);set({user:null,local:false,setup:false})}
   window.addEventListener('expired',refresh)
   api('account').then(data=>{writer=String(data.user?.id??'');set(data)}).catch(()=>fail(true))
   return ()=>window.removeEventListener('expired',refresh)
@@ -88,9 +136,13 @@ function Access(){
  <div className="brand"><b><Feather/></b>ClearWriter</div>
  {!info?(failed?<button onClick={()=>location.reload()}>连接失败，点击重试</button>:'正在连接…'):
  info.setup&&!info.local?<>请先在电脑本机创建管理员账号。<button onClick={()=>location.reload()}>刷新</button></>:
- <><h3>{info.setup?'设置管理员账号':'登录你的书架'}</h3>
+ <><h3>{info.setup?'设置管理员账号':signup?'注册普通账号':'登录你的书架'}</h3>
  {info.setup&&<p>已有作品和历史版本将归入此账号。</p>}
- <Credentials mode={info.setup?'setup':'login'} done={user=>{writer=String(user.id);set({...info,user,setup:false})}}/></>}
+ {signup&&<p>注册后将自动登录，进入你的独立书架。</p>}
+ <Credentials key={String(signup)} mode={info.setup?'setup':signup?'register':'login'} done={user=>{writer=String(user.id);set({...info,user,setup:false})}}/>
+ {!info.setup&&<button className="authSwitch" onClick={()=>setSignup(!signup)}>
+  {signup?'已有账号？返回登录':'没有账号？注册普通账号'}
+ </button>}</>}
  </div></div>
 }
 
@@ -115,7 +167,9 @@ function App({user}:{user:User}){
  const [theme,setTheme]=state<Theme>(savedTheme)
  useEffect(()=>{localStorage.setItem('cw-theme',theme)},[theme])
  return <div className={'app '+theme}><QuestionsProvider>
-  <Workspace user={user} theme={theme} setTheme={setTheme}/>
+  {location.pathname==='/write'||driveReturn.pending
+   ?<Workspace user={user} theme={theme} setTheme={setTheme}/>
+   :<Portal api={api} name={user.name} theme={<ThemeMenu theme={theme} setTheme={setTheme}/>} art={<WriterArt theme={theme}/>}/>}
  </QuestionsProvider></div>
 }
 function Workspace({user,theme,setTheme}:{user:User,theme:Theme,setTheme:(v:Theme)=>void}){
@@ -285,13 +339,14 @@ function Workspace({user,theme,setTheme}:{user:User,theme:Theme,setTheme:(v:Them
  return <div className={'workspace '+(focus?'focus':'')}>
  {!doc||!book?<div className="emptyShelf">
  <LibraryBig/><h2>书架为空</h2>
+ <button onClick={()=>location.assign('/')}><House/>返回首页</button>
  <button className="primary" onClick={()=>create('book')}><BookPlus/>新建作品</button>
  <button onClick={openTrash}><Trash2/>回收站</button>
  <button onClick={()=>show('账号设置')}><CircleUserRound/>账号设置与云端备份</button>
  </div>:<>
  {!hidden&&!focus&&<button className="shade" aria-label="收起目录" onClick={()=>hide(true)}/>}
  {!hidden&&!focus&&<aside>
- <div className="brand"><b><Feather/></b>ClearWriter<i/>{mobile()&&tool('关闭侧栏',<X/>,()=>hide(true))}</div>
+ <div className="brand"><b><Feather/></b>ClearWriter<i/>{tool('返回首页',<House/>,()=>run(async()=>location.assign('/')))}{mobile()&&tool('关闭侧栏',<X/>,()=>hide(true))}</div>
  <button className="book" onClick={()=>show('书架')}><BookOpen/><span>{book.title}</span><ChevronDown/></button>
  <nav><button className={!notes?'on':''} onClick={()=>tab(false)}><ListTree/>目录</button><button className={notes?'on':''} onClick={()=>tab(true)}><NotebookPen/>设定</button></nav>
  <div className="actions"><small>{notes?'作品设定':'共 '+chapters.length+' 章'}</small><i/>{tool('搜索',<Search/>,()=>show('搜索'))}{!notes&&tool('新建分卷',<FolderPlus/>,()=>create('volume',book.id))}{tool('新建',<Plus/>,()=>notes?create('note',book.id):create('chapter',doc.kind==='chapter'?volume?.id:volumes[0]?.id))}</div>
@@ -342,12 +397,12 @@ function Workspace({user,theme,setTheme}:{user:User,theme:Theme,setTheme:(v:Them
  <button className="primary" onClick={()=>show(book?'书架':'')}>返回书架</button></>
  :modal==='账号设置'?<div className="account">
  <strong>{user.name} · {user.admin?'管理员':'作者'}</strong>
- {user.address&&<div>局域网访问　{user.address}</div>}
- <ThemeMenu theme={theme} setTheme={setTheme} full/>
+ <button onClick={()=>run(async()=>location.assign('/'))}><House/>返回首页</button>
+ {user.admin&&<NetworkPanel/>}
  <button onClick={()=>show('Google Drive')}>Google Drive 云端备份</button>
  {user.admin&&<button onClick={()=>show('创建账号')}>创建账号</button>}
  <button onClick={()=>show('修改密码')}>修改密码</button>
- <button onClick={()=>run(async()=>{await api('logout',{});location.reload()})}>退出登录</button>
+ <button onClick={()=>run(async()=>{await api('logout',{});location.replace('/')})}>退出登录</button>
  </div>
  :modal==='Google Drive'?<DrivePanel api={api} admin={user.admin}/>
  :modal==='创建账号'||modal==='修改密码'?<Credentials mode={modal==='创建账号'?'users':'password'} done={async()=>{await ask({title:modal==='创建账号'?'账号已创建':'密码已修改',message:modal==='创建账号'?'新账号可以登录独立书架了。':'其他设备需要使用新密码重新登录。'});show('账号设置')}}/>

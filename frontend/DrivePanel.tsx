@@ -7,7 +7,7 @@ export const driveReturn={
  pending:params.has('state')&&(params.has('error')||params.has('code')),
  code:params.get('code'), state:params.get('state')
 }
-if(driveReturn.pending) history.replaceState(null,'','/')
+if(driveReturn.pending) history.replaceState(null,'','/write')
 
 type Status={
  configured:boolean;local:boolean;linked:boolean;running:boolean

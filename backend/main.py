@@ -13,6 +13,8 @@ from sqlalchemy import (create_engine, event, MetaData, Table, Column, Integer,
                         String, ForeignKey, JSON, select, insert, update)
 from docx import Document
 from .accounts import install
+from .reading import reading_tables, install_reading, unlist
+from fastapi.responses import FileResponse
 from .drive import install_drive
 from .shelf import shelf_state, high_water, visible, branch, remove_rows
 from fastapi import Request, Depends
@@ -28,6 +30,7 @@ def setup(conn, _):
     conn.execute("PRAGMA journal_mode=WAL")
 
 meta = MetaData()
+listings, grants = reading_tables(meta)
 shelf_state(meta)
 items = Table("items", meta,
     Column("id", Integer, primary_key=True),
@@ -151,6 +154,7 @@ def manage_book(key: int, action: str, db=Depends(library)):
         else:
             conn.execute(update(items).where(c.id==key).values(
                 kind="trash" if action=="trash" else "book", version=c.version+1))
+        unlist(conn, listings, grants, key)
     return {"ok": True}
 
 @app.get("/api/item/{key}")
@@ -300,4 +304,12 @@ def export_selection(key: int, fmt: str, data: Selection, db=Depends(library)):
         return attachment(buf.getvalue(),title,"zip")
 
 install_drive(app, db, library_for, items, history, paragraphs)
+install_reading(app, db, library_for, lambda uid: uid == 1 or (root / f"data/library-{uid}.db").is_file(),
+                items, listings, grants, paragraphs)
+
+@app.get("/write")
+@app.get("/read")
+def workspace_page():
+    return FileResponse(root / "frontend/dist/index.html")
+
 app.mount("/",StaticFiles(directory=root/"frontend/dist",html=True))

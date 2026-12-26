@@ -1,0 +1,57 @@
+.portal{width:100%;overflow:auto;line-height:1.65;overflow-wrap:anywhere}
+.portal a{padding:0;color:inherit;text-decoration:none;border:0}
+.portalTop,.readingHeading,.readingHeading a,.readingTabs,.libraryRow,.bookSearch,.destinations h2{display:flex;align-items:center;gap:10px}
+.portalTop{padding:16px max(5vw,20px);border-bottom:1px solid var(--line)}
+.portalTop .brand{display:flex}
+.portalTop .brand:hover{background:none}
+.portalTop>span,.portal small,.readingHint,.readingEmpty,.welcomeIntro>div{color:var(--muted)}
+.welcome,.readingPage{width:min(840px,90%);margin:0 auto 60px}
+.welcome{padding-top:clamp(40px,16vh,190px)}
+.welcomeIntro{position:relative;padding:20px 225px 38px 0}
+.portal h1{font-size:clamp(26px,4vw,36px);line-height:1.35;margin:10px 0 16px;letter-spacing:.02em}
+.welcomeIntro .writerArt{position:absolute;width:198px;bottom:18px;right:8px;margin:0;max-height:185px;object-fit:contain}
+.destinations{display:grid;grid-template-columns:repeat(2,1fr);gap:20px}
+.destinations a{background:var(--bar);border:1px solid var(--line);border-radius:18px;padding:32px;color:var(--muted);transition:background-color .16s}
+.destinations a:hover{background:var(--select)}
+.destinations a>svg{width:30px;height:30px;color:var(--accent)}
+.pendingCount{float:right;background:var(--button);color:var(--button-text);border-radius:20px;font-size:13px;padding:4px 12px}
+.workspace aside .brand{gap:5px}
+.workspace aside .brand button{padding:5px;min-width:30px}
+.workspace aside .brand button svg{width:17px;height:17px}
+.destinations h2{justify-content:space-between;margin:26px 0 5px;font-size:21px;color:var(--text)}
+.readingPage{padding-top:30px}
+.readingHeading a{padding:8px;border-radius:7px}
+.readingTabs{border-bottom:1px solid var(--line);gap:15px;margin:18px 0}
+.readingTabs button{border-bottom:2px solid transparent;border-radius:0;padding:10px}
+.readingTabs [aria-pressed=true]{color:var(--accent);font-weight:600;border-color:currentColor}
+.bookSearch,.readerView select{border:1px solid var(--line);padding:10px 15px;border-radius:10px;background:var(--bar);color:var(--text);width:100%;font:inherit}
+.bookSearch input{width:100%;min-width:0}
+.readingHint,.readingEmpty,.readingPage [role=alert]{padding:14px;background:var(--bar);border-radius:10px;margin:16px 0}
+.readingEmpty{text-align:center;padding:42px 16px}
+.libraryRow{border-bottom:1px solid var(--line);padding:20px 4px;gap:14px}
+.libraryRow>div{flex:1;min-width:0}
+.libraryRow strong{font-size:16px}
+.libraryRow small{display:block;margin-top:4px}
+.libraryRow button{border:1px solid var(--line);padding:8px 14px;margin:0}
+.portal button:disabled{opacity:.6;cursor:default}
+.readerView{width:min(700px,88%)}
+.readerView select{margin:20px 0}
+.readerView p{white-space:pre-wrap;line-height:2;font-size:18px}
+.readerView .readingHeading:last-child{border-top:1px solid var(--line);padding:18px 0;margin-top:35px}
+@media(max-width:620px){
+ .portalTop{gap:4px;padding:12px 4vw}
+ .portalTop .brand{font-size:19px}
+ .portalTop .brand b{padding:5px}
+ .welcome{padding-top:4vh}
+ .welcomeIntro{padding:16px 108px 24px 0}
+ .welcomeIntro .writerArt{width:104px;right:0;bottom:26px}
+ .destinations{grid-template-columns:1fr;gap:12px}
+ .destinations a{padding:22px}
+ .destinations h2{margin:10px 0 4px;font-size:18px}
+ .readingPage{padding-top:12px}
+ .readingTabs{justify-content:space-between;gap:0}
+ .readingTabs button{padding:8px 4px}
+ .libraryRow{gap:7px}
+ .libraryRow button{padding:8px}
+ .bookSearch input,.readerView select{font-size:16px}
+}
